@@ -1,2 +1,6 @@
-tests/fixtures/
+# DoD.ir4 and JITC.ir4 are committed test vectors; ECA.ir4 and WCF.ir4 come from
+# tests/fetch-fixtures.sh and stay local.
+tests/fixtures/*
+!tests/fixtures/DoD.ir4
+!tests/fixtures/JITC.ir4
 target/

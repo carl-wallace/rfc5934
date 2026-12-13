@@ -17,6 +17,8 @@ pub mod seqnum;
 pub mod signed;
 pub mod status;
 pub mod update;
+#[cfg(feature = "verify")]
+pub mod verify;
 
 pub use collection::{ContentCollection, ContentWithAttributes};
 pub use common::{StatusCode, TampMsgRef, TargetIdentifier, TerseOrVerbose, V1, V2};

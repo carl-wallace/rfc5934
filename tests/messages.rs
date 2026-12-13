@@ -446,12 +446,12 @@ fn a_verbose_status_response_reduces_to_a_terse_one() {
 /// `TrustAnchorInfo`s must produce comparable identifiers, or comparing them is meaningless.
 ///
 /// Uses a real certificate — hand-built anchors carry no extensions, so they cannot reach this
-/// path — and skips when the fixtures are absent, as the rest of the suite does.
+/// path. `DoD.ir4` is a committed test vector.
 #[test]
 fn a_certificate_anchor_is_identified_by_its_subject_key_identifier() {
     let path = format!("{}/tests/fixtures/DoD.ir4", env!("CARGO_MANIFEST_DIR"));
     let Ok(raw) = std::fs::read(&path) else {
-        eprintln!("skipping: no fixture at {path} (run tests/fetch-fixtures.sh)");
+        eprintln!("skipping: no fixture at {path}");
         return;
     };
     let cert = first_certificate(&raw).expect("the stream's signer chain has a certificate");
