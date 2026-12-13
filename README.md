@@ -57,6 +57,28 @@ rewriting the input: [`signed::SignedData`] keeps `crls` as raw ASN.1 and
 [`signed::SignedData::revocation_info`] interprets it, conformant reading first. Deferring also
 leaves the original bytes intact, which is what signature verification needs.
 
+## Verifying streams (`verify` feature)
+
+`verify::verify_member` checks one signed TAMP message and `verify::verify_collection` checks a
+whole stream. Each member's signature and `messageDigest` are verified first. Then its RFC 3161
+timestamp is verified, including the timestamp authority's chain. Last, the signer is chained to
+the caller's anchors under the required extended key usage, as of the timestamp, using the
+revocation information the message staples.
+
+Streams are verified using trust anchors provided by the calling application, never anchors taken
+from the stream. Stapled OCSP responses are read in either form: bare, as DoD streams carry them,
+or wrapped per RFC 5940. Stapled CRLs are used too.
+
+The signer's revocation status comes only from what the message staples. A stream staples nothing
+for the timestamp authority, so its revocation status is fetched, and verification reaches the
+network. This is why the feature enables certval's `remote` feature.
+
+Path validation is done by [certval]. The application must enable the certval algorithms it
+requires. DoD streams are currently signed using RSA, so a verifier of them must enable certval's
+`rsa` feature.
+
+[certval]: https://crates.io/crates/certval
+
 ## Two places the RFC disagrees with itself
 
 Recorded here because both cost a reader time, and this crate had to choose.
@@ -71,14 +93,14 @@ Recorded here because both cost a reader time, and this crate had to choose.
 ## Trying it
 
 ```sh
-tests/fetch-fixtures.sh                              # downloads the four streams
 cargo run --example dump -- tests/fixtures/DoD.ir4   # prints what one contains
+tests/fetch-fixtures.sh                              # downloads ECA and WCF too
 cargo test
 ```
 
-The fixtures are deliberately not committed: they are someone else's published trust material and
-they change without notice. Every test that needs them skips when they are absent, so a checkout
-without them passes.
+`DoD.ir4` and `JITC.ir4` are committed as test vectors, frozen at the bytes the tests were written
+against; they are excluded from the published crate. `ECA.ir4` and `WCF.ir4` are not committed,
+and the tests that read them skip when they are absent.
 
 [RFC 4073]: https://www.rfc-editor.org/rfc/rfc4073
 [RFC 5934]: https://www.rfc-editor.org/rfc/rfc5934

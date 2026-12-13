@@ -18,8 +18,11 @@
 
 use alloc::vec::Vec;
 use cms::signed_data::{CertificateSet, EncapsulatedContentInfo, SignerInfos};
-use der::asn1::{Any, ContextSpecific, SetOfVec};
-use der::{Decode, DecodeValue, Encode, FixedTag, Header, Reader, SliceReader, Tag, TagNumber};
+use der::asn1::{Any, ContextSpecific, ObjectIdentifier, SetOfVec};
+use der::{
+    Decode, DecodeValue, Encode, FixedTag, Header, Reader, Sequence, SliceReader, Tag, TagNumber,
+    Tagged,
+};
 use spki::AlgorithmIdentifierOwned;
 
 /// RFC 5652 `SignedData` with the `crls` field left undecoded. See the module documentation.
@@ -80,7 +83,8 @@ impl<'a> DecodeValue<'a> for SignedData {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RevocationInfo {
     /// What RFC 5652 allows: certificate revocation lists, and entries wrapped in
-    /// `other [1] OtherRevocationInfoFormat`.
+    /// `other [1] OtherRevocationInfoFormat`, such as RFC 5940's OCSP responses. Each entry is kept
+    /// as encoded, its tag included, so a CRL is a `SEQUENCE` and an `other` entry is `[1]`.
     Conformant(Vec<Any>),
     /// What DoD InstallRoot emits: OCSP responses placed directly in the field, without the
     /// RFC 5940 wrapper that would make them legal there.
@@ -121,12 +125,46 @@ impl SignedData {
     }
 }
 
-/// Whether a member decodes as something RFC 5652 permits in `crls`.
+/// Whether a member decodes as something RFC 5652 permits in `crls`: a `CertificateList`, or
+/// `other [1] IMPLICIT OtherRevocationInfoFormat`, whose body is an `OBJECT IDENTIFIER` followed by
+/// the value it names.
 fn is_revocation_info_choice(member: &Any) -> bool {
+    if member.tag()
+        == (Tag::ContextSpecific {
+            constructed: true,
+            number: TagNumber(1),
+        })
+    {
+        return other_revocation_info_format(member).is_some();
+    }
     match member.to_der() {
         Ok(der) => {
             x509_cert::crl::CertificateList::<x509_cert::certificate::Raw>::from_der(&der).is_ok()
         }
         Err(_) => false,
     }
+}
+
+/// RFC 5652 `OtherRevocationInfoFormat`: a format identifier and the value it names, such as an
+/// OCSP response under `id-ri-ocsp-response` (RFC 5940).
+///
+/// The `cms` crate's own type models the identifier as an `AlgorithmIdentifier`, which is not RFC
+/// 5652's `OBJECT IDENTIFIER`, and so decodes no conformant entry (RustCrypto/formats#2543).
+#[derive(Clone, Debug, Eq, PartialEq, Sequence)]
+pub struct OtherRevocationInfoFormat {
+    /// `otherRevInfoFormat OBJECT IDENTIFIER`
+    pub other_rev_info_format: ObjectIdentifier,
+    /// `otherRevInfo ANY DEFINED BY otherRevInfoFormat`
+    pub other_rev_info: Any,
+}
+
+/// The `other [1] IMPLICIT OtherRevocationInfoFormat` entry `member` holds, or `None` when it is
+/// not one.
+pub fn other_revocation_info_format(member: &Any) -> Option<OtherRevocationInfoFormat> {
+    let der = member.to_der().ok()?;
+    let mut reader = SliceReader::new(&der).ok()?;
+    let entry =
+        ContextSpecific::<OtherRevocationInfoFormat>::decode_implicit(&mut reader, TagNumber(1))
+            .ok()??;
+    reader.is_finished().then_some(entry.value)
 }

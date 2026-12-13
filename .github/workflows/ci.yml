@@ -23,8 +23,9 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all -- --check
 
-  # Both feature shapes: the default enables std, and --no-default-features is the no_std build.
-  # Each catches warnings the other cannot.
+  # Each feature shape: the default enables std, --no-default-features is the no_std build, and
+  # --all-features adds verification (`verify`). Each catches warnings the others
+  # cannot.
   clippy:
     runs-on: ubuntu-latest
     steps:
@@ -34,13 +35,14 @@ jobs:
           components: clippy
       - run: cargo clippy --all-targets
       - run: cargo clippy --all-targets --no-default-features
+      - run: cargo clippy --all-targets --all-features
 
   doc:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo doc --no-deps
+      - run: cargo doc --no-deps --all-features
 
   test:
     runs-on: ubuntu-latest
@@ -49,6 +51,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
       - run: cargo test --no-default-features
+      # The stream tests run on the committed DoD and JITC vectors (ECA and WCF are not fetched,
+      # so theirs skip). The timestamp authority's revocation status is fetched from Sectigo.
+      - run: cargo test --all-features
 
   # The crate claims no_std; building for a target that has no std is what proves it, since a host
   # build has std available whether or not the crate asks for it.
@@ -62,12 +67,12 @@ jobs:
       - run: cargo build --no-default-features --target thumbv7em-none-eabi
 
   # The declared rust-version in Cargo.toml. The toolchain goes in `with:` rather than the action
-  # ref: as `@1.87.0` Dependabot reads it as an action version and proposes "updating" it.
+  # ref: as `@1.89.0` Dependabot reads it as an action version and proposes "updating" it.
   msrv:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.87.0
-      - run: cargo check --all-targets
+          toolchain: 1.89.0
+      - run: cargo check --all-targets --all-features

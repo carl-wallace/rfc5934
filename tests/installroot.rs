@@ -1,8 +1,7 @@
 //! Decodes real DoD InstallRoot streams.
 //!
-//! The fixtures are not committed — run `tests/fetch-fixtures.sh` first. Every test skips when
-//! they are absent, so a checkout without them passes rather than failing for want of someone
-//! else's trust material.
+//! `DoD.ir4` and `JITC.ir4` are committed test vectors. `ECA.ir4` and `WCF.ir4` come from
+//! `tests/fetch-fixtures.sh`, and every test skips a stream that is absent.
 
 use der::{Decode, Encode};
 use rfc5934::dod::StreamTarget;
