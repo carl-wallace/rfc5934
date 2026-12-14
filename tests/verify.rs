@@ -1,4 +1,4 @@
-//! Verifies real DoD InstallRoot streams with the `verify` feature.
+//! Verifies real DoD InstallRoot streams with the `installroot` feature.
 //!
 //! `DoD.ir4` and `JITC.ir4` are committed test vectors; `ECA.ir4` and `WCF.ir4` come from
 //! `tests/fetch-fixtures.sh`, and a test skips a stream that is absent. The timestamp authority is
@@ -7,19 +7,23 @@
 //! for the signer, and Sectigo's timestamping root (the self-signed R46) for the timestamp
 //! authority.
 
-#![cfg(feature = "verify")]
+#![cfg(feature = "installroot")]
 
-use certval::PkiEnvironment;
+use std::sync::Arc;
+
+use certval::{
+    CertFile, CertVector, CertificationPathSettings, NoFetcher, ObjectIdentifierSet,
+    PkiEnvironment, TaSource,
+};
+use certval_cms::CmsEnvironment;
 use const_oid::db::rfc5912::ID_KP_CODE_SIGNING;
 use der::{Decode, Encode, Header, Length, Tag, TagNumber, Tagged};
 use rfc5934::signed::{RevocationInfo, SignedData};
 use rfc5934::verify::{
-    signer_names, stapled_revocation, verify_collection, verify_member, Policy, VerifyError,
-    ID_RI_OCSP_RESPONSE,
+    signer_names, stapled_revocation, verify_message, verify_stream, InstallRootEnvironment,
+    VerifyError, ID_RI_OCSP_RESPONSE,
 };
 use rfc5934::ContentCollection;
-use x509_cert::anchor::TrustAnchorChoice;
-use x509_cert::Certificate;
 
 const DOD_ROOTS: &[&[u8]] = &[
     include_bytes!("anchors/DoD_Root_CA_3.der"),
@@ -31,28 +35,44 @@ const TIMESTAMP_ROOTS: &[&[u8]] = &[include_bytes!(
     "anchors/Sectigo_Public_Time_Stamping_Root_R46.der"
 )];
 
-/// Certificates as trust anchors.
-fn anchors(ders: &[&[u8]]) -> &'static [TrustAnchorChoice] {
-    let anchors: Vec<TrustAnchorChoice> = ders
-        .iter()
-        .map(|der| TrustAnchorChoice::Certificate(Certificate::from_der(der).unwrap()))
-        .collect();
-    Vec::leak(anchors)
-}
-
-fn policy() -> Policy<'static> {
-    Policy {
-        signer_anchors: anchors(DOD_ROOTS),
-        signer_eku: ID_KP_CODE_SIGNING,
-        timestamp_anchors: anchors(TIMESTAMP_ROOTS),
-        require_timestamp: true,
+/// A populated environment trusting `roots`.
+fn trusting(roots: &[&[u8]]) -> PkiEnvironment {
+    let mut tas = TaSource::new();
+    for (i, der) in roots.iter().enumerate() {
+        tas.push(CertFile {
+            filename: format!("anchor {i}"),
+            bytes: der.to_vec(),
+        });
     }
-}
-
-fn environment() -> PkiEnvironment {
+    tas.initialize().expect("the anchors load");
     let mut pe = PkiEnvironment::default();
     pe.populate_5280_pki_environment();
+    pe.add_trust_anchor_source(Box::new(tas));
     pe
+}
+
+/// DISA's streams: signed under the DoD roots for code signing (required of the signer only),
+/// timestamped by Sectigo.
+fn environment() -> InstallRootEnvironment {
+    with_signer_roots(DOD_ROOTS)
+}
+
+/// As [`environment`], with the signer's chain required to end at `roots` instead.
+fn with_signer_roots(roots: &[&[u8]]) -> InstallRootEnvironment {
+    let mut signer_settings = CertificationPathSettings::new();
+    let mut ekus = ObjectIdentifierSet::new();
+    ekus.insert(ID_KP_CODE_SIGNING);
+    signer_settings.set_extended_key_usage_from_oid_set(ekus);
+    signer_settings.set_extended_key_usage_path(false);
+    let mut timestamps = CmsEnvironment::new();
+    timestamps.set_pki_environment(Arc::new(trusting(TIMESTAMP_ROOTS)));
+    InstallRootEnvironment {
+        signer: trusting(roots),
+        signer_settings,
+        timestamps,
+        timestamp_settings: CertificationPathSettings::new(),
+        require_timestamp: true,
+    }
 }
 
 fn stream(name: &str) -> Option<Vec<u8>> {
@@ -89,12 +109,13 @@ const OTHER: Tag = Tag::ContextSpecific {
     number: TagNumber(1),
 };
 
-#[test]
-fn every_member_of_every_stream_verifies() {
-    let pe = environment();
+#[tokio::test]
+async fn every_member_of_every_stream_verifies() {
+    let mut env = environment();
     for name in ["DoD", "ECA", "JITC", "WCF"] {
         let Some(raw) = stream(name) else { continue };
-        let members = verify_collection(&pe, &raw, &policy())
+        let members = verify_stream(&mut env, &raw, &mut NoFetcher)
+            .await
             .unwrap_or_else(|e| panic!("{name}.ir4 does not verify: {e}"));
         assert!(!members.is_empty(), "{name}.ir4 has members");
         assert!(
@@ -108,8 +129,8 @@ fn every_member_of_every_stream_verifies() {
 /// The same member with its OCSP responses moved into the RFC 5940 form, `other [1]
 /// OtherRevocationInfoFormat` with `id-ri-ocsp-response`, still verifies. The `crls` field is
 /// outside the signature, so rewriting it leaves the signature intact.
-#[test]
-fn stapled_ocsp_in_the_rfc_5940_form_verifies() {
+#[tokio::test]
+async fn stapled_ocsp_in_the_rfc_5940_form_verifies() {
     let Some(raw) = stream("JITC") else { return };
     let mut sd = first_member(&raw);
     let Some(RevocationInfo::BareOcspResponses(responses)) = sd.revocation_info().unwrap() else {
@@ -132,23 +153,24 @@ fn stapled_ocsp_in_the_rfc_5940_form_verifies() {
     assert_eq!(responses.len(), stapled.ocsp_responses.len());
     assert!(stapled.crls.is_empty());
 
-    verify_member(&environment(), &sd, &policy()).expect("the RFC 5940 form verifies");
+    verify_message(&mut environment(), &sd, &mut NoFetcher)
+        .await
+        .expect("the RFC 5940 form verifies");
 }
 
-#[test]
-fn a_member_chaining_to_none_of_the_signer_anchors_is_refused() {
+#[tokio::test]
+async fn a_member_chaining_to_none_of_the_signer_anchors_is_refused() {
     let Some(raw) = stream("JITC") else { return };
     let sd = first_member(&raw);
-    let wrong = Policy {
-        signer_anchors: anchors(TIMESTAMP_ROOTS),
-        ..policy()
-    };
-    let err = verify_member(&environment(), &sd, &wrong).expect_err("wrong anchors");
+    let mut wrong = with_signer_roots(TIMESTAMP_ROOTS);
+    let err = verify_message(&mut wrong, &sd, &mut NoFetcher)
+        .await
+        .expect_err("wrong anchors");
     assert!(
         matches!(
             err,
             VerifyError::NoPathToAnchor {
-                what: "the member's signer",
+                what: "the message's signer",
                 ..
             }
         ),
@@ -156,17 +178,19 @@ fn a_member_chaining_to_none_of_the_signer_anchors_is_refused() {
     );
 }
 
-#[test]
-fn a_member_stapling_nothing_is_refused() {
+#[tokio::test]
+async fn a_member_stapling_nothing_is_refused() {
     let Some(raw) = stream("JITC") else { return };
     let mut sd = first_member(&raw);
     sd.crls = None;
-    let err = verify_member(&environment(), &sd, &policy()).expect_err("nothing stapled");
+    let err = verify_message(&mut environment(), &sd, &mut NoFetcher)
+        .await
+        .expect_err("nothing stapled");
     assert!(matches!(err, VerifyError::NoStapledRevocation), "{err}");
 }
 
-#[test]
-fn a_member_whose_content_changed_is_refused() {
+#[tokio::test]
+async fn a_member_whose_content_changed_is_refused() {
     let Some(raw) = stream("JITC") else { return };
     let mut sd = first_member(&raw);
     let content = sd.encap_content_info.econtent.as_mut().unwrap();
@@ -174,7 +198,9 @@ fn a_member_whose_content_changed_is_refused() {
     let last = bytes.len() - 1;
     bytes[last] ^= 1;
     *content = der::Any::new(content.tag(), bytes).unwrap();
-    let err = verify_member(&environment(), &sd, &policy()).expect_err("changed content");
+    let err = verify_message(&mut environment(), &sd, &mut NoFetcher)
+        .await
+        .expect_err("changed content");
     assert!(
         matches!(err, VerifyError::MessageDigestMismatch { .. }),
         "{err}"

@@ -24,7 +24,7 @@ jobs:
       - run: cargo fmt --all -- --check
 
   # Each feature shape: the default enables std, --no-default-features is the no_std build, and
-  # --all-features adds verification (`verify`). Each catches warnings the others
+  # --all-features adds the InstallRoot profile and verification (`installroot`). Each catches warnings the others
   # cannot.
   clippy:
     runs-on: ubuntu-latest

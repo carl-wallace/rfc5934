@@ -7,19 +7,18 @@ use core::fmt;
 
 use const_oid::ObjectIdentifier;
 
-/// Why a member, or a whole content collection, failed verification.
+/// Why a message, or a whole stream, failed verification.
 ///
-/// `what` fields name the object a check was applied to ("a content collection member", "the
-/// timestamp token", "the member's signer", "the timestamp authority"), because the same checks run
-/// on more than one object and an error that does not say which is of little use.
+/// `what` fields name the object a check was applied to ("the message", "the message's signer"),
+/// so an error says which.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum VerifyError {
     /// The bytes are not an RFC 4073 content collection.
     NotAContentCollection(der::Error),
-    /// A content collection member is not a `SignedData`.
-    MemberNotSignedData {
-        /// The member's position in the collection.
+    /// A stream member is not a `SignedData`.
+    MessageNotSignedData {
+        /// The message's position in the collection.
         index: usize,
         /// Why it did not decode.
         source: der::Error,
@@ -28,7 +27,7 @@ pub enum VerifyError {
     Members {
         /// How many members the collection has.
         total: usize,
-        /// Each failing member's position and error.
+        /// Each failing message's position and error.
         failures: Vec<(usize, VerifyError)>,
     },
     /// Something did not encode or decode where nothing more specific applies.
@@ -90,26 +89,13 @@ pub enum VerifyError {
     },
     /// The `crls` field is neither conformant nor bare OCSP responses.
     RevocationInfoMalformed(der::Error),
-    /// The member staples no revocation information, so its signer's status cannot be settled as
+    /// The message staples no revocation information, so its signer's status cannot be settled as
     /// of the time it signed.
     NoStapledRevocation,
-    /// The timestamp attribute is present but does not hold a readable token.
-    TimestampMalformed(String),
-    /// The timestamp's `messageImprint` uses an algorithm other than SHA-256.
-    TimestampImprintAlgorithm(ObjectIdentifier),
-    /// The timestamp's `messageImprint` is not the digest of this member's signature.
-    TimestampImprintMismatch,
-    /// The timestamp claims a time later than now plus the allowed clock skew.
-    TimestampInFuture(certval::TimeOfInterest),
-    /// The member carries no timestamp, and the policy requires one.
+    /// The message's timestamp did not verify; certval-tsp says why.
+    Timestamp(certval_tsp::Error),
+    /// The message carries no timestamp, and the environment requires one.
     TimestampMissing,
-    /// The anchors in the policy did not load.
-    AnchorsDidNotLoad {
-        /// The chain they were for.
-        what: &'static str,
-        /// What certval reported.
-        error: Box<certval::Error>,
-    },
     /// The certificates carried alongside a signature did not load.
     CarriedCertificatesDidNotLoad {
         /// The chain they were for.
@@ -135,7 +121,7 @@ pub enum VerifyError {
     NoPathToAnchor {
         /// The chain being built.
         what: &'static str,
-        /// How many anchors the policy supplied.
+        /// How many trust anchors the environment holds.
         anchors: usize,
     },
     /// Paths were built, but none validated for the required extended key usage with a determined
@@ -145,8 +131,6 @@ pub enum VerifyError {
         what: &'static str,
         /// How many paths were tried.
         paths: usize,
-        /// The extended key usage required.
-        eku: ObjectIdentifier,
         /// The last path's failure, if one was recorded.
         last: Option<Box<certval::Error>>,
         /// How many stapled revocation entries were filed against the last path.
@@ -154,8 +138,6 @@ pub enum VerifyError {
         /// How many stapled revocation entries there were to file.
         stapled: usize,
     },
-    /// A runtime for certval's asynchronous revocation checking could not be started.
-    Runtime(std::io::Error),
 }
 
 impl VerifyError {
@@ -164,7 +146,6 @@ impl VerifyError {
     pub fn certval_error(&self) -> Option<&certval::Error> {
         match self {
             VerifyError::SignatureInvalid { error, .. }
-            | VerifyError::AnchorsDidNotLoad { error, .. }
             | VerifyError::CarriedCertificatesDidNotLoad { error, .. }
             | VerifyError::CertificateDidNotParse { error, .. }
             | VerifyError::PathBuilding { error, .. } => Some(error),
@@ -180,7 +161,7 @@ impl fmt::Display for VerifyError {
             VerifyError::NotAContentCollection(e) => {
                 write!(f, "the stream is not an RFC 4073 content collection: {e}")
             }
-            VerifyError::MemberNotSignedData { index, source } => {
+            VerifyError::MessageNotSignedData { index, source } => {
                 write!(f, "member {index} is not a SignedData: {source}")
             }
             VerifyError::Members { total, failures } => {
@@ -242,34 +223,18 @@ impl fmt::Display for VerifyError {
                 write!(f, "the signature on {what} does not verify: {error:?}")
             }
             VerifyError::RevocationInfoMalformed(e) => {
-                write!(f, "a member's revocation information does not decode: {e}")
+                write!(f, "a message's revocation information does not decode: {e}")
             }
             VerifyError::NoStapledRevocation => write!(
                 f,
-                "a member staples no revocation information, so its signer's revocation status \
+                "a message staples no revocation information, so its signer's revocation status \
                  cannot be determined as of when it signed"
             ),
-            VerifyError::TimestampMalformed(why) => write!(f, "the timestamp is unreadable: {why}"),
-            VerifyError::TimestampImprintAlgorithm(oid) => write!(
-                f,
-                "the timestamp's messageImprint uses {oid}; only SHA-256 is implemented"
-            ),
-            VerifyError::TimestampImprintMismatch => write!(
-                f,
-                "the timestamp's messageImprint is not the digest of this member's signature, so \
-                 it attests to some other signature"
-            ),
-            VerifyError::TimestampInFuture(t) => write!(
-                f,
-                "the timestamp claims {t}, which is in the future; refusing to use it"
-            ),
+            VerifyError::Timestamp(e) => write!(f, "the message's timestamp: {e}"),
             VerifyError::TimestampMissing => write!(
                 f,
-                "a member carries no RFC 3161 timestamp, and the policy requires one"
+                "a message carries no RFC 3161 timestamp, and the environment requires one"
             ),
-            VerifyError::AnchorsDidNotLoad { what, error } => {
-                write!(f, "the anchors for {what} did not load: {error:?}")
-            }
             VerifyError::CarriedCertificatesDidNotLoad { what, error } => write!(
                 f,
                 "the certificates carried alongside {what}'s signature did not load: {error:?}"
@@ -286,14 +251,13 @@ impl fmt::Display for VerifyError {
             VerifyError::NoValidPath {
                 what,
                 paths,
-                eku,
                 last,
                 filed,
                 stapled,
             } => {
                 write!(
                     f,
-                    "{what} builds {paths} path(s) to an anchor but none is good for {eku}: "
+                    "{what} builds {paths} path(s) to an anchor but none validates: "
                 )?;
                 match last {
                     Some(e) => write!(f, "{e:?}")?,
@@ -304,10 +268,6 @@ impl fmt::Display for VerifyError {
                     " (with {filed} of {stapled} stapled response(s) filed against the last path)"
                 )
             }
-            VerifyError::Runtime(e) => write!(
-                f,
-                "a runtime for certval's revocation checking could not be started: {e}"
-            ),
         }
     }
 }

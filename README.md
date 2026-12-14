@@ -17,8 +17,9 @@ same bytes, which the tests assert against real published streams.
 - **RFC 4073** `ContentCollection` and `ContentWithAttributes`. Neither is in the `cms` crate today;
   they are CMS companions and would sit naturally there if contributed upstream.
 - A **`SignedData` that tolerates what publishers emit** — see below.
-- The **DoD InstallRoot profile**, in [`dod`] and nowhere else: everything local to those streams is
-  in one module, so the rest of the crate is the protocol as specified.
+- The **InstallRoot profile**, in `installroot` and nowhere else, behind the `installroot` feature:
+  everything local to those streams is in one module, so the rest of the crate is the protocol as
+  specified, and a plain build is an encoder and decoder of it.
 
 Only the trust anchor update has published samples to test against. The other ten are modelled from
 the ASN.1 module alone, and are pinned by hand-derived byte vectors rather than by round-tripping
@@ -46,8 +47,8 @@ working group, and `{ id-tamp 3 }` is exactly `id-ct-TAMP-update`. See [`oid::ID
 **A message's meaning comes from its label**, carried in `TAMPMsgRef.target` as
 `<url>;<stream>;<kind>` — `Root`, `CA`, `Untrusted`, `RemoveCertificateHintList`. The entries inside
 a `RemoveCertificateHintList` are the same `add` entries as anywhere else, so the kind rather than
-the entry tag says what to do with them. That mapping is DoD profile, not RFC 5934, and it lives in
-[`dod::StreamTarget`].
+the entry tag says what to do with them. That mapping is InstallRoot profile, not RFC 5934, and it
+lives in `installroot::StreamTarget` (`installroot` feature).
 
 **OCSP responses appear directly in the CMS `crls` field**, as bare `SEQUENCE`s. RFC 5652 permits
 only a `CertificateList` there unless the entry is wrapped as `other [1] OtherRevocationInfoFormat`
@@ -57,17 +58,20 @@ rewriting the input: [`signed::SignedData`] keeps `crls` as raw ASN.1 and
 [`signed::SignedData::revocation_info`] interprets it, conformant reading first. Deferring also
 leaves the original bytes intact, which is what signature verification needs.
 
-## Verifying streams (`verify` feature)
+## Verifying streams (`installroot` feature)
 
-`verify::verify_member` checks one signed TAMP message and `verify::verify_collection` checks a
+`verify::verify_message` checks one signed TAMP message and `verify::verify_stream` checks a
 whole stream. Each member's signature and `messageDigest` are verified first. Then its RFC 3161
-timestamp is verified, including the timestamp authority's chain. Last, the signer is chained to
-the caller's anchors under the required extended key usage, as of the timestamp, using the
-revocation information the message staples.
+timestamp is verified by [certval-tsp], including the timestamp authority's chain. Last, the signer
+is chained to the caller's anchors under the caller's settings (the extended key usage among them),
+as of the timestamp, using the revocation information the message staples.
 
 Streams are verified using trust anchors provided by the calling application, never anchors taken
-from the stream. Stapled OCSP responses are read in either form: bare, as DoD streams carry them,
-or wrapped per RFC 5940. Stapled CRLs are used too.
+from the stream. An `InstallRootEnvironment` holds the signer's certval `PkiEnvironment` and
+settings, and the timestamp authority's certval-cms `CmsEnvironment` and settings; which stream it
+verifies (DoD, ECA, WCF) is a matter of which trust store's anchors go in. Signature verification
+uses the callbacks registered in those environments. Stapled OCSP responses are read in either
+form: bare, as DoD streams carry them, or wrapped per RFC 5940. Stapled CRLs are used too.
 
 The signer's revocation status comes only from what the message staples. A stream staples nothing
 for the timestamp authority, so its revocation status is fetched, and verification reaches the
@@ -78,6 +82,7 @@ requires. DoD streams are currently signed using RSA, so a verifier of them must
 `rsa` feature.
 
 [certval]: https://crates.io/crates/certval
+[certval-tsp]: https://github.com/carl-wallace/certval-tsp
 
 ## Two places the RFC disagrees with itself
 
@@ -93,7 +98,7 @@ Recorded here because both cost a reader time, and this crate had to choose.
 ## Trying it
 
 ```sh
-cargo run --example dump -- tests/fixtures/DoD.ir4   # prints what one contains
+cargo run --example inspect --features installroot -- tests/fixtures/DoD.ir4   # prints what one contains
 tests/fetch-fixtures.sh                              # downloads ECA and WCF too
 cargo test
 ```

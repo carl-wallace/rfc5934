@@ -9,15 +9,16 @@ pub mod apex;
 pub mod collection;
 pub mod common;
 pub mod community;
-pub mod dod;
 pub mod error;
+#[cfg(feature = "installroot")]
+pub mod installroot;
 pub mod message;
 pub mod oid;
 pub mod seqnum;
 pub mod signed;
 pub mod status;
 pub mod update;
-#[cfg(feature = "verify")]
+#[cfg(feature = "installroot")]
 pub mod verify;
 
 pub use collection::{ContentCollection, ContentWithAttributes};

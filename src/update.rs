@@ -3,7 +3,7 @@
 //! The update is the message that adds, removes or changes the trust anchors a target holds, and
 //! the confirm is what the target sends back. Of the eleven TAMP messages these two are the ones
 //! with published samples to test against — DoD InstallRoot streams are updates — so the rest of
-//! the protocol is modelled from the ASN.1 alone. See [`crate::dod`].
+//! the protocol is modelled from the ASN.1 alone. See the `installroot` module (`installroot` feature).
 
 use alloc::string::String;
 use alloc::vec::Vec;

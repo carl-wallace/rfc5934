@@ -17,13 +17,14 @@ rust-version = "1.89"
 [features]
 default = ["std"]
 std = ["der/std", "spki/std", "x509-cert/std", "cms/std"]
-# Verifying signed TAMP messages and the content collections that carry them: the signature, the
-# RFC 3161 timestamp and its authority, and the signer's chain to caller-supplied anchors with the
-# revocation information the message staples. The timestamp authority's revocation status is
-# fetched (certval's `remote`), since a stream staples nothing for it. Needs std. The signature
-# algorithms come from certval's features as the application enables them (DoD streams need its
-# `rsa`); this crate turns on none.
-verify = ["std", "dep:certval", "dep:sha2", "dep:log", "dep:tokio"]
+# The InstallRoot profile of TAMP (its stream labels), and verifying signed TAMP messages and the
+# content collections that carry them: the signature, the
+# RFC 3161 timestamp and its authority (by certval-tsp), and the signer's chain to caller-supplied
+# anchors with the revocation information the message staples. The timestamp authority's
+# revocation status is fetched (certval's `remote`), since a stream staples nothing for it. Needs
+# std. The signature algorithms come from certval's features as the application enables them (DoD
+# streams need its `rsa`); this crate turns on none.
+installroot = ["std", "dep:certval", "dep:certval-cms", "dep:certval-tsp", "dep:sha2", "dep:log"]
 
 [dependencies]
 const-oid = { version = "0.10.2", default-features = false, features = ["db"] }
@@ -37,11 +38,19 @@ cms = { version = "0.3.0-rc.2", default-features = false }
 x509-ocsp = { version = "0.3.0-rc.1", default-features = false }
 
 certval = { version = "0.2.0-rc.5", default-features = false, features = ["std", "remote"], optional = true }
+certval-cms = { version = "0.1.0-rc.4", optional = true }
+# Not yet on crates.io.
+certval-tsp = { git = "https://github.com/carl-wallace/certval-tsp", rev = "3c1d08644bbbdf0909f597fed0f3b80d7132e5fe", optional = true }
 sha2 = { version = "0.11.0", optional = true }
 log = { version = "0.4", optional = true }
-tokio = { version = "1", features = ["rt"], optional = true }
 
 [dev-dependencies]
 hex-literal = "1.0.0"
 # RSA for the verification tests: DoD streams and their timestamps are RSA-signed.
 certval = { version = "0.2.0-rc.5", default-features = false, features = ["std", "revocation", "rsa"] }
+tokio = { version = "1", features = ["macros", "rt"] }
+
+# Prints InstallRoot stream labels, which need the feature.
+[[example]]
+name = "inspect"
+required-features = ["installroot"]
