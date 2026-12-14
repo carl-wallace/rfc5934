@@ -1,4 +1,4 @@
-//! The DoD InstallRoot profile of TAMP.
+//! The InstallRoot profile of TAMP (`installroot` feature).
 //!
 //! The streams at `crl.gds.disa.mil/pke/config` (`DoD`, `ECA`, `JITC`, `WCF`) are the only TAMP
 //! messages published in the open, and they are ordinary RFC 5934 updates: standard content type

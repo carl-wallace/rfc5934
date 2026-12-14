@@ -3,8 +3,10 @@
 //! `DoD.ir4` and `JITC.ir4` are committed test vectors. `ECA.ir4` and `WCF.ir4` come from
 //! `tests/fetch-fixtures.sh`, and every test skips a stream that is absent.
 
+#![cfg(feature = "installroot")]
+
 use der::{Decode, Encode};
-use rfc5934::dod::StreamTarget;
+use rfc5934::installroot::StreamTarget;
 use rfc5934::message::{MessageType, TampMessage};
 use rfc5934::signed::{RevocationInfo, SignedData};
 use rfc5934::{ContentCollection, TampUpdate, TrustAnchorUpdate};

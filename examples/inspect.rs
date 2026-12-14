@@ -1,7 +1,7 @@
 //! Prints what a TAMP file contains.
 //!
 //! ```text
-//! cargo run --example dump -- tests/fixtures/DoD.ir4
+//! cargo run --example inspect --features installroot -- tests/fixtures/DoD.ir4
 //! ```
 //!
 //! Takes either an RFC 4073 content collection — which is what a DoD InstallRoot stream is — or a
@@ -13,7 +13,7 @@ use der::{Decode, Encode};
 use rfc5934::apex::ApexUpdateConfirm;
 use rfc5934::common::{StatusCode, TargetIdentifier};
 use rfc5934::community::CommunityConfirm;
-use rfc5934::dod::StreamTarget;
+use rfc5934::installroot::StreamTarget;
 use rfc5934::message::TampMessage;
 use rfc5934::signed::{RevocationInfo, SignedData};
 use rfc5934::status::StatusResponse;
