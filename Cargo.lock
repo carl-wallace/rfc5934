@@ -243,7 +243,8 @@ dependencies = [
 [[package]]
 name = "certval-tsp"
 version = "0.1.0-rc.1"
-source = "git+https://github.com/carl-wallace/certval-tsp?rev=dac2a5e8a5584cccad4a5a4da2a69e03e014a4ef#dac2a5e8a5584cccad4a5a4da2a69e03e014a4ef"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8aaab170c80fccaba3658fbe0409ccea74200914d9309b3b3c94b89c05d5f1e8"
 dependencies = [
  "certval",
  "certval-cms",
