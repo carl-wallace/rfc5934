@@ -17,14 +17,16 @@ rust-version = "1.89"
 [features]
 default = ["std"]
 std = ["der/std", "spki/std", "x509-cert/std", "cms/std"]
-# The InstallRoot profile of TAMP (its stream labels), and verifying signed TAMP messages and the
-# content collections that carry them: the signature, the
+# The InstallRoot profile of TAMP: the labels that say what each message of a stream is for. Turns on
+# nothing else, so it is available without std.
+installroot = []
+# Verifying signed TAMP messages and the content collections that carry them: the signature, the
 # RFC 3161 timestamp and its authority (by certval-tsp), and the signer's chain to caller-supplied
 # anchors with the revocation information the message staples. The timestamp authority's
 # revocation status is fetched (certval's `remote`), since a stream staples nothing for it. Needs
 # std. The signature algorithms come from certval's features as the application enables them (DoD
 # streams need its `rsa`); this crate turns on none.
-installroot = ["std", "dep:certval", "dep:certval-cms", "dep:certval-tsp", "dep:sha2", "dep:log"]
+verify = ["installroot", "std", "dep:certval", "dep:certval-cms", "dep:certval-tsp", "dep:sha2", "dep:log"]
 
 [dependencies]
 const-oid = { version = "0.10.2", default-features = false, features = ["db"] }

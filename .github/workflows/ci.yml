@@ -23,9 +23,9 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all -- --check
 
-  # Each feature shape: the default enables std, --no-default-features is the no_std build, and
-  # --all-features adds the InstallRoot profile and verification (`installroot`). Each catches warnings the others
-  # cannot.
+  # Each feature shape: the default enables std, --no-default-features is the no_std build,
+  # `installroot` adds the InstallRoot labels to it, and --all-features adds verification (`verify`).
+  # Each catches warnings the others cannot.
   clippy:
     runs-on: ubuntu-latest
     steps:
@@ -35,6 +35,7 @@ jobs:
           components: clippy
       - run: cargo clippy --all-targets
       - run: cargo clippy --all-targets --no-default-features
+      - run: cargo clippy --all-targets --no-default-features --features installroot
       - run: cargo clippy --all-targets --all-features
 
   doc:
@@ -51,6 +52,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
       - run: cargo test --no-default-features
+      - run: cargo test --features installroot
       # The stream tests run on the committed DoD and JITC vectors (ECA and WCF are not fetched,
       # so theirs skip). The timestamp authority's revocation status is fetched from Sectigo.
       - run: cargo test --all-features
@@ -65,6 +67,7 @@ jobs:
         with:
           targets: thumbv7em-none-eabi
       - run: cargo build --no-default-features --target thumbv7em-none-eabi
+      - run: cargo build --no-default-features --features installroot --target thumbv7em-none-eabi
 
   # The declared rust-version in Cargo.toml. The toolchain goes in `with:` rather than the action
   # ref: as `@1.89.0` Dependabot reads it as an action version and proposes "updating" it.
