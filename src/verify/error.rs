@@ -96,13 +96,6 @@ pub enum VerifyError {
     Timestamp(certval_tsp::Error),
     /// The message carries no timestamp, and the environment requires one.
     TimestampMissing,
-    /// The certificates carried alongside a signature did not load.
-    CarriedCertificatesDidNotLoad {
-        /// The chain they were for.
-        what: &'static str,
-        /// What certval reported.
-        error: Box<certval::Error>,
-    },
     /// A signer's certificate did not parse for path building.
     CertificateDidNotParse {
         /// The certificate's role.
@@ -141,12 +134,11 @@ pub enum VerifyError {
 }
 
 impl VerifyError {
-    /// The certval error behind a path, signature or loading failure, if there is one. Use it to
+    /// The certval error behind a path, signature or parsing failure, if there is one. Use it to
     /// tell a revoked or expired signer from other failures.
     pub fn certval_error(&self) -> Option<&certval::Error> {
         match self {
             VerifyError::SignatureInvalid { error, .. }
-            | VerifyError::CarriedCertificatesDidNotLoad { error, .. }
             | VerifyError::CertificateDidNotParse { error, .. }
             | VerifyError::PathBuilding { error, .. } => Some(error),
             VerifyError::NoValidPath { last, .. } => last.as_deref(),
@@ -234,10 +226,6 @@ impl fmt::Display for VerifyError {
             VerifyError::TimestampMissing => write!(
                 f,
                 "a message carries no RFC 3161 timestamp, and the environment requires one"
-            ),
-            VerifyError::CarriedCertificatesDidNotLoad { what, error } => write!(
-                f,
-                "the certificates carried alongside {what}'s signature did not load: {error:?}"
             ),
             VerifyError::CertificateDidNotParse { what, error } => {
                 write!(f, "{what}'s certificate does not parse: {error:?}")

@@ -40,9 +40,9 @@ use sha2::{Digest, Sha256, Sha384, Sha512};
 use x509_cert::{ext::pkix::SubjectKeyIdentifier, spki::AlgorithmIdentifierOwned, Certificate};
 
 use certval::{
-    check_revocation_local, parse_cert, CertFile, CertSource, CertVector, CertificateFetcher,
-    CertificateSource, CertificationPath, CertificationPathResults, CertificationPathSettings,
-    PkiEnvironment, StapledRevocationData, Stapler, TimeOfInterest,
+    check_revocation_local, parse_cert, prepare_paths, CertificateFetcher, CertificationPath,
+    CertificationPathResults, CertificationPathSettings, PkiEnvironment, StapledRevocationData,
+    Stapler, TimeOfInterest,
 };
 use certval_cms::CmsEnvironment;
 
@@ -262,9 +262,9 @@ const SIGNER: &str = "the message's signer";
 /// Build and validate a path from `signer` to one of `pe`'s trust anchors, with `pe`'s signature
 /// verifiers, under `settings` as of `toi`, settling revocation from `stapled` alone.
 ///
-/// The intermediates come from the `certificates` field of the message, held in a certificate
-/// source of this call's own, so `pe` is not changed. That is sound because the anchor does not
-/// come from the message: a chain is only as good as what terminates it.
+/// The intermediates come from the `certificates` field of the message, and `pe` is not changed.
+/// That is sound because the anchor does not come from the message: a chain is only as good as what
+/// terminates it.
 pub(crate) fn chain_to(
     pe: &PkiEnvironment,
     settings: &CertificationPathSettings,
@@ -278,19 +278,11 @@ pub(crate) fn chain_to(
     cps.set_time_of_interest(toi);
     cps.set_check_revocation_status(true);
 
-    let mut cas = CertSource::new();
-    for (i, cert) in carried.into_iter().flat_map(|c| c.0.iter()).enumerate() {
-        cas.push(CertFile {
-            filename: format!("carried certificate {i}"),
-            bytes: cert.to_der()?,
-        });
-    }
-    cas.initialize(&cps)
-        .map_err(|error| VerifyError::CarriedCertificatesDidNotLoad {
-            what,
-            error: Box::new(error),
-        })?;
-    cas.find_all_partial_paths(pe, &cps);
+    let carried = carried
+        .into_iter()
+        .flat_map(|c| c.0.iter())
+        .map(|cert| cert.to_der())
+        .collect::<Result<Vec<_>, _>>()?;
 
     let target = parse_cert(&signer.to_der()?, "signer").map_err(|error| {
         VerifyError::CertificateDidNotParse {
@@ -299,9 +291,8 @@ pub(crate) fn chain_to(
         }
     })?;
 
-    let mut paths = vec![];
-    cas.get_paths_for_target(pe, &target, &mut paths, 0, cps.get_time_of_interest())
-        .map_err(|error| VerifyError::PathBuilding {
+    let mut paths =
+        prepare_paths(pe, &cps, &target, &carried).map_err(|error| VerifyError::PathBuilding {
             what,
             error: Box::new(error),
         })?;
