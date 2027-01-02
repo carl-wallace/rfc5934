@@ -3,7 +3,7 @@
 //! only way to show the choice does anything. They skip without the fetched fixtures.
 
 use super::*;
-use certval::{NoFetcher, ObjectIdentifierSet, TaSource};
+use certval::{CertFile, CertVector, NoFetcher, ObjectIdentifierSet, TaSource};
 use const_oid::db::rfc5912::ID_KP_CODE_SIGNING;
 use std::sync::Arc;
 
