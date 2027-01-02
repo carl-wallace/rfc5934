@@ -18,7 +18,7 @@ pub mod seqnum;
 pub mod signed;
 pub mod status;
 pub mod update;
-#[cfg(feature = "installroot")]
+#[cfg(feature = "verify")]
 pub mod verify;
 
 pub use collection::{ContentCollection, ContentWithAttributes};

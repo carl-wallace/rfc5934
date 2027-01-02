@@ -1,4 +1,4 @@
-//! Verifies real DoD InstallRoot streams with the `installroot` feature.
+//! Verifies real DoD InstallRoot streams with the `verify` feature.
 //!
 //! `DoD.ir4` and `JITC.ir4` are committed test vectors; `ECA.ir4` and `WCF.ir4` come from
 //! `tests/fetch-fixtures.sh`, and a test skips a stream that is absent. The timestamp authority is
@@ -7,7 +7,7 @@
 //! for the signer, and Sectigo's timestamping root (the self-signed R46) for the timestamp
 //! authority.
 
-#![cfg(feature = "installroot")]
+#![cfg(feature = "verify")]
 
 use std::sync::Arc;
 

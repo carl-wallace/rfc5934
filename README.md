@@ -19,7 +19,8 @@ same bytes, which the tests assert against real published streams.
 - A **`SignedData` that tolerates what publishers emit** — see below.
 - The **InstallRoot profile**, in `installroot` and nowhere else, behind the `installroot` feature:
   everything local to those streams is in one module, so the rest of the crate is the protocol as
-  specified, and a plain build is an encoder and decoder of it.
+  specified, and a plain build is an encoder and decoder of it. The feature adds no dependencies and
+  does not need `std`.
 
 Only the trust anchor update has published samples to test against. The other ten are modelled from
 the ASN.1 module alone, and are pinned by hand-derived byte vectors rather than by round-tripping
@@ -58,7 +59,7 @@ rewriting the input: [`signed::SignedData`] keeps `crls` as raw ASN.1 and
 [`signed::SignedData::revocation_info`] interprets it, conformant reading first. Deferring also
 leaves the original bytes intact, which is what signature verification needs.
 
-## Verifying streams (`installroot` feature)
+## Verifying streams (`verify` feature)
 
 `verify::verify_message` checks one signed TAMP message and `verify::verify_stream` checks a
 whole stream. Each member's signature and `messageDigest` are verified first. Then its RFC 3161
@@ -75,7 +76,8 @@ form: bare, as DoD streams carry them, or wrapped per RFC 5940. Stapled CRLs are
 
 The signer's revocation status comes only from what the message staples. A stream staples nothing
 for the timestamp authority, so its revocation status is fetched, and verification reaches the
-network. This is why the feature enables certval's `remote` feature.
+network. This is why the feature needs `std` and enables certval's `remote` feature. It turns on
+`installroot` as well.
 
 Path validation is done by [certval]. The application must enable the certval algorithms it
 requires. DoD streams are currently signed using RSA, so a verifier of them must enable certval's
